@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Instagram Insights Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/litepicker/dist/litepicker.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/litepicker/dist/plugins/ranges.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="text-center p-8 bg-white rounded-xl shadow-lg max-w-md w-full">
+            <h1 class="text-3xl font-bold text-gray-900">Instagram Report Generator</h1>
+            <p class="text-gray-500 mt-2 mb-8">Otomatiskan laporan bulanan Anda dalam sekejap.</p>
+            <a href="/.netlify/functions/instagram-auth" class="btn btn-primary w-full py-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+                Hubungkan Akun Instagram
+            </a>
+        </div>
+    </div>
+    
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="min-h-screen flex-col items-center justify-center p-4 hidden">
+        <div class="loading-spinner"></div>
+        <p class="text-gray-600 mt-4">Mengambil data dari Instagram...</p>
+    </div>
+
+    <!-- Main Dashboard (Initially Hidden) -->
+    <div id="dashboard-content" class="container mx-auto p-4 sm:p-6 lg:p-8 hidden">
+        <header class="sticky top-0 z-30 bg-gray-50/90 backdrop-blur-sm py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 border-b border-gray-200">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">Instagram Insights</h1>
+                <p class="text-gray-500 mt-1">Laporan performa untuk periode <span id="report-period-text" class="font-semibold"></span></p>
+            </div>
+            <div class="flex items-center gap-2">
+                <input id="datepicker" class="btn bg-white border border-gray-300 text-center w-64" placeholder="Pilih Rentang Tanggal">
+                <button id="export-all-btn" class="btn btn-primary">
+                    <span id="export-btn-text">Export Laporan Lengkap</span>
+                    <div id="export-spinner" class="loading-spinner w-5 h-5 ml-2 hidden"></div>
+                </button>
+            </div>
+        </header>
+        
+        <div id="dashboard-body" class="space-y-8">
+            
+            <!-- Group: Follower Insights -->
+            <div class="space-y-8">
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h2 class="text-2xl font-bold mb-4">Insights Pengikut</h2>
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
+                        <div class="kpi-card p-5 border-l-4 border-gray-300"><p class="text-sm text-gray-500 font-medium">Total Pengikut (Akhir Periode)</p><p id="total-followers" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                        <div class="kpi-card p-5 border-l-4 border-green-400"><p class="text-sm text-gray-500 font-medium">Total Follow</p><p id="total-follows" class="text-3xl font-bold text-green-500 mt-1">0</p></div>
+                        <div class="kpi-card p-5 border-l-4 border-red-400"><p class="text-sm text-gray-500 font-medium">Total Unfollow</p><p id="total-unfollows" class="text-3xl font-bold text-red-500 mt-1">0</p></div>
+                        <div class="kpi-card p-5 border-l-4 border-blue-400"><p class="text-sm text-gray-500 font-medium">Pertumbuhan Bersih</p><p id="net-growth" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="chart-container h-96 relative">
+                            <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold">Grafik Pertumbuhan Harian</h2><button id="view-net-growth-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div>
+                            <canvas id="dailyNetGrowthChart"></canvas>
+                        </div>
+                        <div class="chart-container h-96 relative">
+                            <div class="flex justify-between items-center mb-4"><h2 class="text-xl font-bold">Breakdown Harian</h2><button id="view-daily-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div>
+                            <canvas id="dailyFollowUnfollowChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Perbandingan Total Pengikut (12 Bulan Terakhir)</h2><button id="view-monthly-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel Bulanan"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div>
+                    <div class="h-96"><canvas id="monthlyComparisonChart"></canvas></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Konten Populer (Berdasarkan Pengikut Baru)</h2><button id="view-all-content-btn" class="btn btn-secondary text-sm">Lihat Semua</button></div>
+                    <div id="popular-content-preview" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4"></div>
+                </div>
+            </div>
+
+            <!-- Group: Reach & Impressions Analysis -->
+            <div class="space-y-8 border-t-2 border-gray-200 pt-8">
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h2 class="text-2xl font-bold mb-4">Insights Jangkauan & Tayangan</h2>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                         <div class="lg:col-span-1 flex flex-col items-center justify-center chart-container">
+                            <p class="text-sm text-gray-500 font-medium">Akun yang Dijangkau</p>
+                            <p id="accounts-reached" class="text-4xl font-bold text-gray-900 mt-1">0</p>
+                            <p class="text-sm text-gray-500 font-medium mt-8">Total Tayangan</p>
+                            <p id="total-impressions" class="text-4xl font-bold text-gray-900 mt-1">0</p>
+                            <p id="impressions-from-ads" class="text-xs text-gray-400 mt-1">0% dari iklan</p>
+                        </div>
+                        <div class="lg:col-span-2 grid grid-cols-1 gap-6">
+                            <div class="chart-container h-96 relative">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h3 class="text-xl font-bold">Sumber Tayangan</h3>
+                                    <button id="view-impressions-source-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button>
+                                </div>
+                                <div class="flex items-center justify-center h-full -mt-8">
+                                    <div class="w-48 h-48 relative">
+                                        <canvas id="impressionsDonutChart"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Konten Populer (Berdasarkan Tayangan)</h2><button id="view-all-impressions-content-btn" class="btn btn-secondary text-sm">Lihat Semua</button></div>
+                    <div id="popular-impressions-content-preview" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold">Perbandingan Total Tayangan (12 Bulan Terakhir)</h2>
+                        <button id="view-monthly-impressions-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel Bulanan"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button>
+                    </div>
+                    <div class="h-96"><canvas id="monthlyImpressionsChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- Group: Interaction Analysis -->
+            <div class="space-y-8 border-t-2 border-gray-200 pt-8">
+                 <div class="bg-white rounded-xl shadow-md p-6">
+                    <h2 class="text-2xl font-bold mb-4">Analisis Interaksi</h2>
+                     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                         <div class="lg:col-span-1 flex flex-col items-center justify-center chart-container">
+                            <p class="text-sm text-gray-500 font-medium">Total Interaksi</p>
+                            <p id="total-interactions" class="text-4xl font-bold text-gray-900 mt-1">0</p>
+                            <p id="interactions-from-ads" class="text-xs text-gray-400 mt-1">0% dari iklan</p>
+                             <div class="w-48 h-48 mt-4 relative">
+                                <canvas id="interactionsDonutChart"></canvas>
+                            </div>
+                        </div>
+                        <div class="lg:col-span-2 grid grid-cols-2 gap-4">
+                            <div class="kpi-card p-5 border-l-4 border-red-500"><p class="text-sm text-gray-500 font-medium">Suka</p><p id="total-likes" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                            <div class="kpi-card p-5 border-l-4 border-blue-500"><p class="text-sm text-gray-500 font-medium">Komentar</p><p id="total-comments" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                            <div class="kpi-card p-5 border-l-4 border-yellow-500"><p class="text-sm text-gray-500 font-medium">Simpan</p><p id="total-saves" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                            <div class="kpi-card p-5 border-l-4 border-green-500"><p class="text-sm text-gray-500 font-medium">Bagikan</p><p id="total-shares" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                            <div class="kpi-card p-5 border-l-4 border-indigo-500"><p class="text-sm text-gray-500 font-medium">Posting Ulang</p><p id="total-reposts" class="text-3xl font-bold text-gray-900 mt-1">0</p></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4"><h2 class="text-2xl font-bold">Postingan Populer (Berdasarkan Suka)</h2><button id="view-all-likes-content-btn" class="btn btn-secondary text-sm">Lihat Semua</button></div>
+                    <div id="popular-likes-content-preview" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4"></div>
+                </div>
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-2xl font-bold">Perbandingan Total Interaksi (12 Bulan Terakhir)</h2>
+                        <button id="view-monthly-interactions-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel Bulanan"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button>
+                    </div>
+                    <div class="h-96"><canvas id="monthlyInteractionsChart"></canvas></div>
+                </div>
+            </div>
+
+            <!-- Group: Audience Demographics & Activity -->
+            <div class="space-y-8 border-t-2 border-gray-200 pt-8">
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h2 class="text-2xl font-bold mb-4">Demografi & Waktu Aktif Audiens</h2>
+                    <div class="space-y-6">
+                        <div>
+                            <h3 class="text-xl font-bold mb-4">Siapa Audiens Anda</h3>
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div class="chart-container relative"><div class="flex justify-between items-center mb-4"><h4 class="text-lg font-bold">Lokasi Populer</h4><button id="view-locations-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div><canvas id="locationsChart" class="h-72"></canvas></div>
+                                <div class="chart-container relative"><div class="flex justify-between items-center mb-4"><h4 class="text-lg font-bold">Rentang Usia</h4><button id="view-age-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div><canvas id="ageChart" class="h-72"></canvas></div>
+                                <div class="lg:col-span-2 chart-container flex flex-col items-center justify-center relative"><div class="absolute top-6 right-6"><button id="view-gender-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div><h4 class="text-lg font-bold mb-4">Jenis Kelamin</h4><div class="w-48 h-48"><canvas id="genderChart"></canvas></div></div>
+                            </div>
+                        </div>
+                        <div class="border-t border-gray-100 pt-6">
+                             <h3 class="text-xl font-bold mb-4">Kapan Mereka Aktif</h3>
+                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div class="chart-container relative"><div class="flex justify-between items-center mb-4"><h4 class="text-lg font-bold">Hari Paling Aktif</h4><button id="view-days-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div><canvas id="activeDaysChart" class="h-72"></canvas></div>
+                                <div class="chart-container relative"><div class="flex justify-between items-center mb-4"><h4 class="text-lg font-bold">Jam Paling Aktif</h4><button id="view-hours-table-btn" class="p-2 rounded-md hover:bg-gray-100" title="Lihat Tabel"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM21 9H3M21 15H3M12 3v18"/></svg></button></div><canvas id="activeHoursChart" class="h-72"></canvas></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Group: AI Analysis -->
+            <div class="border-t-2 border-gray-200 pt-8">
+                <div class="bg-white rounded-xl shadow-md p-6 border-l-4 border-purple-500">
+                    <div id="ai-section-header" class="flex justify-between items-center cursor-pointer">
+                        <h2 class="text-2xl font-bold">✨ Analisis & Rekomendasi AI</h2>
+                        <div class="flex items-center space-x-2">
+                            <button id="regenerate-ai-btn" class="btn btn-secondary text-sm">Buat Ulang</button>
+                            <svg id="ai-chevron" class="w-6 h-6 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </div>
+                    </div>
+                    <div id="ai-analysis-content" class="text-gray-600 mt-4">
+                        <div class="flex items-center"><div class="loading-spinner mr-3"></div><p>Menganalisis data performa...</p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modals -->
+    <div id="net-growth-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Pertumbuhan Bersih Harian (<span class="period-name"></span>)</h2><button id="close-net-growth-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="net-growth-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Tanggal</th><th scope="col" class="px-6 py-3">Pertumbuhan Bersih</th></tr></thead><tbody></tbody><tfoot class="font-semibold text-gray-900"><tr class="border-t-2"><th scope="row" class="px-6 py-3 text-base">Total</th><td id="table-total-net-growth" class="px-6 py-3">0</td></tr></tfoot></table></div>
+            <div class="modal-footer"><button id="export-net-growth-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="daily-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-2xl">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Pertumbuhan Harian (<span class="period-name"></span>)</h2><button id="close-daily-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="daily-growth-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Tanggal</th><th scope="col" class="px-6 py-3">Follow</th><th scope="col" class="px-6 py-3">Unfollow</th></tr></thead><tbody></tbody><tfoot class="font-semibold text-gray-900"><tr class="border-t-2"><th scope="row" class="px-6 py-3 text-base">Total</th><td id="table-total-follows" class="px-6 py-3 text-green-500">0</td><td id="table-total-unfollows" class="px-6 py-3 text-red-500">0</td></tr></tfoot></table></div>
+            <div class="modal-footer"><button id="export-daily-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="monthly-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Perbandingan Bulanan (Pengikut)</h2><button id="close-monthly-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="monthly-growth-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Bulan</th><th scope="col" class="px-6 py-3">Total Pengikut</th></tr></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-monthly-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="monthly-impressions-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Perbandingan Bulanan (Tayangan)</h2><button id="close-monthly-impressions-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="monthly-impressions-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Bulan</th><th scope="col" class="px-6 py-3">Total Tayangan</th></tr></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-monthly-impressions-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="monthly-interactions-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Perbandingan Bulanan (Interaksi)</h2><button id="close-monthly-interactions-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="monthly-interactions-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Bulan</th><th scope="col" class="px-6 py-3">Total Interaksi</th></tr></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-monthly-interactions-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="impressions-source-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Sumber Tayangan</h2><button id="close-impressions-source-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="impressions-source-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Sumber</th><th scope="col" class="px-6 py-3">Persentase</th></tr></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-impressions-source-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+     <div id="impressions-by-type-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-2xl">
+            <div class="modal-header"><h2 class="text-xl font-bold">Data Tayangan per Jenis Konten</h2><button id="close-impressions-by-type-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="impressions-by-type-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th scope="col" class="px-6 py-3">Jenis Konten</th><th scope="col" class="px-6 py-3">Pengikut (%)</th><th scope="col" class="px-6 py-3">Bukan Pengikut (%)</th></tr></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-impressions-by-type-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    <div id="popular-content-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-5xl">
+            <div class="modal-header flex-col items-start">
+                <div class="w-full flex justify-between items-start">
+                    <h2 class="text-xl font-bold">Semua Konten (Berdasarkan Pengikut Baru) (<span class="period-name"></span>)</h2>
+                    <button id="close-content-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button>
+                </div>
+                <div id="followers-filter-container" class="flex flex-wrap gap-2 mt-4 border-b border-gray-200 pb-3 w-full">
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Semua">Semua</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Postingan">Postingan</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Cerita">Cerita</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Reel">Reel</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Siaran Langsung">Live</button>
+                </div>
+            </div>
+            <div id="all-content-list" class="modal-body grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-4"></div>
+            <div class="modal-footer"><button id="export-content-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    
+    <div id="popular-impressions-content-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-5xl">
+            <div class="modal-header flex-col items-start">
+                <div class="w-full flex justify-between items-start">
+                    <h2 class="text-xl font-bold">Semua Konten (Berdasarkan Tayangan) (<span class="period-name"></span>)</h2>
+                    <button id="close-impressions-content-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button>
+                </div>
+                <div id="impressions-filter-container" class="flex flex-wrap gap-2 mt-4 border-b border-gray-200 pb-3 w-full">
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Semua">Semua</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Postingan">Postingan</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Cerita">Cerita</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Reel">Reel</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Siaran Langsung">Live</button>
+                </div>
+            </div>
+            <div id="all-impressions-content-list" class="modal-body grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-4"></div>
+            <div class="modal-footer"><button id="export-impressions-content-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+
+    <div id="popular-likes-content-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-5xl">
+            <div class="modal-header flex-col items-start">
+                <div class="w-full flex justify-between items-start">
+                    <h2 class="text-xl font-bold">Semua Konten (Berdasarkan Suka) (<span class="period-name"></span>)</h2>
+                    <button id="close-likes-content-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button>
+                </div>
+                <div id="likes-filter-container" class="flex flex-wrap gap-2 mt-4 border-b border-gray-200 pb-3 w-full">
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Semua">Semua</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Postingan">Postingan</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Cerita">Cerita</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Reel">Reel</button>
+                    <button class="filter-btn px-3 py-1 rounded-md text-sm font-semibold" data-filter="Siaran Langsung">Live</button>
+                </div>
+            </div>
+            <div id="all-likes-content-list" class="modal-body grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 pt-4"></div>
+            <div class="modal-footer"><button id="export-likes-content-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+
+    <div id="single-post-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-4xl">
+            <div class="modal-header">
+                <h2 class="text-xl font-bold">Detail Konten</h2>
+                <button id="close-single-post-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button>
+            </div>
+            <div class="modal-body grid grid-cols-1 md:grid-cols-2 gap-8">
+                <img id="single-post-image" src="" class="rounded-lg w-full object-cover aspect-square">
+                <div>
+                    <p id="single-post-caption" class="text-gray-600 mb-6"></p>
+                    <div class="grid grid-cols-3 gap-4 text-center">
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Jangkauan</p><p id="single-post-reach" class="text-2xl font-bold">0</p></div>
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Tayangan</p><p id="single-post-impressions" class="text-2xl font-bold">0</p></div>
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Suka</p><p id="single-post-likes" class="text-2xl font-bold">0</p></div>
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Komentar</p><p id="single-post-comments" class="text-2xl font-bold">0</p></div>
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Disimpan</p><p id="single-post-saves" class="text-2xl font-bold">0</p></div>
+                        <div class="bg-gray-100 p-3 rounded-lg"><p class="text-sm text-gray-500">Pengikut Baru</p><p id="single-post-new-followers" class="text-2xl font-bold">0</p></div>
+                    </div>
+                    
+                    <div id="watch-time-stats" class="mt-6 hidden">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Waktu Tonton</h3>
+                        <div class="flex justify-between items-baseline bg-gray-100 p-3 rounded-lg">
+                            <p class="text-sm text-gray-500">Total</p>
+                            <p id="single-post-total-watch-time" class="text-lg font-bold">0</p>
+                        </div>
+                        <div class="flex justify-between items-baseline bg-gray-100 p-3 rounded-lg mt-2">
+                            <p class="text-sm text-gray-500">Rata-rata</p>
+                            <p id="single-post-avg-watch-time" class="text-lg font-bold">0 detik</p>
+                        </div>
+                    </div>
+
+                    <div id="video-3s-stats" class="mt-6 hidden">
+                        <h3 class="text-lg font-semibold text-gray-800 mt-6 mb-4">Peringkat pada 3 Detik Pertama</h3>
+                        <div class="relative h-2 bg-gray-300 rounded-full w-full">
+                            <div id="average-video-marker" class="absolute h-4 w-4 bg-gray-500 rounded-full -top-1" style="left: 21.5%;"></div>
+                            <div id="this-video-bar" class="absolute h-2 bg-pink-500 rounded-full" style="width: 23.4%;"></div>
+                        </div>
+                        <div class="mt-4 space-y-2 text-sm">
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center">
+                                    <span class="w-3 h-3 rounded-full bg-pink-500 mr-2"></span>
+                                    <span id="this-video-label">Video ini</span>
+                                </div>
+                                <span id="this-video-percentage" class="font-semibold">23,4%</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <div class="flex items-center">
+                                    <span class="w-3 h-3 rounded-full bg-gray-500 mr-2"></span>
+                                    <span id="average-video-label">Video biasa Anda</span>
+                                </div>
+                                <span id="average-video-percentage" class="font-semibold">21,5%</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="live-specific-stats" class="mt-6 hidden">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Performa Siaran Langsung</h3>
+                        <div class="flex justify-between items-baseline bg-gray-100 p-3 rounded-lg">
+                            <p class="text-sm text-gray-500">Puncak Penonton Bersamaan</p>
+                            <p id="single-post-peak-viewers" class="text-lg font-bold">0</p>
+                        </div>
+                    </div>
+
+                    <div class="mt-6">
+                        <h3 class="text-lg font-semibold text-center mb-2">Interaksi Audiens</h3>
+                        <div class="h-64"><canvas id="interactionPieChart"></canvas></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="demographics-table-modal" class="modal-backdrop hidden">
+        <div class="modal-content w-full max-w-lg">
+            <div class="modal-header"><h2 id="demographics-modal-title" class="text-xl font-bold"></h2><button id="close-demographics-modal-btn" class="close-btn p-2 rounded-full hover:bg-gray-200">&times;</button></div>
+            <div class="modal-body"><table id="demographics-table" class="w-full text-sm text-left text-gray-500"><thead class="text-xs text-gray-700 uppercase bg-gray-50"></thead><tbody></tbody></table></div>
+            <div class="modal-footer"><button id="export-demographics-excel-btn" class="btn btn-secondary">Export to Excel</button></div>
+        </div>
+    </div>
+    
+    <script src="main.js"></script>
+</body>
+</html>
